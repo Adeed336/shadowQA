@@ -1,0 +1,51 @@
+name: login-flow
+start: login
+role: authenticated user
+
+steps:
+  # Navigate to login page
+  - action: goto
+    target: login
+
+  # Verify login form is visible
+  - action: assertVisible
+    target: login.email
+
+  # Perform login using staging credentials
+  # Uses STAGING_USER_EMAIL and STAGING_USER_PASSWORD env vars
+  - action: login
+
+  # Wait for dashboard to load
+  - action: waitForVisible
+    target: dashboard.welcomeMessage
+    timeout: 15000
+
+  # Verify we're on the dashboard route
+  - action: assertRoute
+    target: dashboard
+
+  # Open user menu
+  - action: click
+    target: nav.userMenu
+
+  # Navigate to settings
+  - action: click
+    target: nav.settings
+
+  # Verify settings page loaded
+  - action: assertVisible
+    target: settings.notifications
+
+invariants:
+  # Fail if any backend API returns 5xx
+  no_5xx: true
+
+  # Fail if any uncaught JavaScript exception occurs
+  no_uncaught_exceptions: true
+
+  # Fail if spinner is visible for more than 8 seconds
+  no_spinner_over_ms: 8000
+  spinner_selector: ui.spinner
+
+# Probes for future extensibility (empty for MVP)
+probes: []

@@ -1,0 +1,55 @@
+name: profile-update
+start: login
+role: user updating their profile
+
+steps:
+  # Login first
+  - action: goto
+    target: login
+
+  - action: login
+
+  # Wait for dashboard
+  - action: waitForVisible
+    target: dashboard.header
+    timeout: 15000
+
+  # Open user menu and go to profile
+  - action: click
+    target: nav.userMenu
+
+  # Wait a moment for menu animation
+  - action: waitForVisible
+    target: nav.settings
+    timeout: 2000
+
+  # Navigate to profile
+  - action: goto
+    target: profile
+
+  # Wait for profile page
+  - action: waitForVisible
+    target: profile.name
+    timeout: 10000
+
+  # Update the bio field
+  - action: fill
+    target: profile.bio
+    value: "Updated bio from ShadowQA automated testing"
+
+  # Save changes
+  - action: click
+    target: profile.save
+
+  # Wait for success toast
+  - action: waitForVisible
+    target: ui.toast
+    timeout: 5000
+
+invariants:
+  no_5xx: true
+  no_uncaught_exceptions: true
+  no_spinner_over_ms: 10000
+  spinner_selector: ui.spinner
+
+probes: []

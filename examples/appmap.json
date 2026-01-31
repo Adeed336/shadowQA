@@ -1,0 +1,54 @@
+{
+  "routes": {
+    "home": "/",
+    "login": "/login",
+    "register": "/register",
+    "dashboard": "/dashboardgg",
+    "profile": "/profile",
+    "settings": "/settings",
+    "projects": "/projects"
+  },
+  "selectors": {
+    "login.email": "[data-testid=\"login-email\"]",
+    "login.password": "[data-testid=\"login-password\"]",
+    "login.submit": "[data-testid=\"login-submit\"]",
+    "login.error": "[data-testid=\"login-error\"]",
+    "login.forgotPassword": "[data-testid=\"forgot-password-link\"]",
+    
+    "register.email": "[data-testid=\"register-email\"]",
+    "register.password": "[data-testid=\"register-password\"]",
+    "register.confirmPassword": "[data-testid=\"register-confirm-password\"]",
+    "register.submit": "[data-testid=\"register-submit\"]",
+    
+    "dashboard.header": "[data-testid=\"dashboard-header\"]",
+    "dashboard.welcomeMessage": "[data-testid=\"welcome-message\"]",
+    "dashboard.projectList": "[data-testid=\"project-list\"]",
+    "dashboard.createProject": "[data-testid=\"create-project-button\"]",
+    
+    "nav.home": "[data-testid=\"nav-home\"]",
+    "nav.projects": "[data-testid=\"nav-projects\"]",
+    "nav.settings": "[data-testid=\"nav-settings\"]",
+    "nav.userMenu": "[data-testid=\"user-menu\"]",
+    "nav.logout": "[data-testid=\"logout-button\"]",
+    
+    "profile.name": "[data-testid=\"profile-name\"]",
+    "profile.email": "[data-testid=\"profile-email\"]",
+    "profile.bio": "[data-testid=\"profile-bio\"]",
+    "profile.save": "[data-testid=\"profile-save\"]",
+    "profile.avatar": "[data-testid=\"profile-avatar\"]",
+    
+    "settings.notifications": "[data-testid=\"settings-notifications\"]",
+    "settings.privacy": "[data-testid=\"settings-privacy\"]",
+    "settings.save": "[data-testid=\"settings-save\"]",
+    
+    "ui.spinner": "[data-testid=\"loading-spinner\"]",
+    "ui.toast": "[data-testid=\"toast-message\"]",
+    "ui.modal": "[data-testid=\"modal\"]",
+    "ui.modalClose": "[data-testid=\"modal-close\"]"
+  },
+  "apiPatterns": [
+    "**/api/**",
+    "**/graphql",
+    "**/auth/**"
+  ]
+}

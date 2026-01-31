@@ -1,0 +1,37 @@
+name: dashboard-navigation
+start: home
+role: guest user exploring the app
+
+steps:
+  # Start at home page
+  - action: goto
+    target: home
+
+  # Click on the projects link in nav
+  - action: click
+    target: nav.projects
+
+  # Wait for projects page to load
+  - action: waitForVisible
+    target: dashboard.projectList
+    timeout: 10000
+
+  # Assert we're on the projects route
+  - action: assertRoute
+    target: projects
+
+  # Go back to home
+  - action: click
+    target: nav.home
+
+  # Assert home route
+  - action: assertRoute
+    target: home
+
+invariants:
+  no_5xx: true
+  no_uncaught_exceptions: true
+  no_spinner_over_ms: 5000
+  spinner_selector: ui.spinner
+
+probes: []

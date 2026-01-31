@@ -1,0 +1,47 @@
+{
+  "name": "shadowqa-cli",
+  "version": "1.0.0",
+  "description": "AI-powered exploratory QA tool with auto-ticketing for frontend applications",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "shadowqa": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "lint": "eslint src --ext .ts",
+    "clean": "rm -rf dist",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "qa",
+    "testing",
+    "playwright",
+    "ai",
+    "automation",
+    "e2e"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "commander": "^12.1.0",
+    "dotenv": "^16.4.5",
+    "glob": "^10.4.2",
+    "openai": "^4.52.0",
+    "playwright": "^1.45.0",
+    "uuid": "^10.0.0",
+    "yaml": "^2.4.5",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "@types/uuid": "^10.0.0",
+    "typescript": "^5.5.2"
+  }
+}
