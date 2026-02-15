@@ -74,6 +74,10 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
       stepNumber,
       action: missionStep.action,
       description: '',
+      targetKey: null,
+      resolvedValue: null,
+      inputValue: null,
+      timeout: null,
     };
     
     switch (missionStep.action) {
@@ -81,7 +85,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
       case 'assertRoute':
         if (missionStep.target) {
           step.targetKey = missionStep.target;
-          step.resolvedValue = appmap.routes[missionStep.target];
+          step.resolvedValue = appmap.routes[missionStep.target] ?? null;
           step.description = missionStep.action === 'goto' 
             ? `Navigate to ${missionStep.target} (${step.resolvedValue})`
             : `Assert current route is ${missionStep.target} (${step.resolvedValue})`;
@@ -91,7 +95,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
       case 'click':
         if (missionStep.target) {
           step.targetKey = missionStep.target;
-          step.resolvedValue = appmap.selectors[missionStep.target];
+          step.resolvedValue = appmap.selectors[missionStep.target] ?? null;
           step.description = `Click on ${missionStep.target}`;
         }
         break;
@@ -99,8 +103,8 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
       case 'fill':
         if (missionStep.target) {
           step.targetKey = missionStep.target;
-          step.resolvedValue = appmap.selectors[missionStep.target];
-          step.inputValue = missionStep.value;
+          step.resolvedValue = appmap.selectors[missionStep.target] ?? null;
+          step.inputValue = missionStep.value ?? null;
           step.description = `Fill ${missionStep.target} with value`;
         }
         break;
@@ -108,7 +112,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
       case 'assertVisible':
         if (missionStep.target) {
           step.targetKey = missionStep.target;
-          step.resolvedValue = appmap.selectors[missionStep.target];
+          step.resolvedValue = appmap.selectors[missionStep.target] ?? null;
           step.description = `Assert ${missionStep.target} is visible`;
         }
         break;
@@ -116,7 +120,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
       case 'waitForVisible':
         if (missionStep.target) {
           step.targetKey = missionStep.target;
-          step.resolvedValue = appmap.selectors[missionStep.target];
+          step.resolvedValue = appmap.selectors[missionStep.target] ?? null;
           step.timeout = missionStep.timeout || 5000;
           step.description = `Wait for ${missionStep.target} to be visible (timeout: ${step.timeout}ms)`;
         }
@@ -139,6 +143,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
     invariants.push({
       type: 'no_5xx',
       enabled: true,
+      config: null,
     });
   }
   
@@ -146,6 +151,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
     invariants.push({
       type: 'no_uncaught_exceptions',
       enabled: true,
+      config: null,
     });
   }
   
@@ -167,6 +173,7 @@ function generateFallbackPlan(mission: MissionConfig, appmap: AppMapConfig): Tes
     startRoute: appmap.routes[mission.start] || mission.start,
     steps,
     invariants,
+    estimatedDuration: null,
     notes: 'Generated without LLM (fallback mode)',
   };
 }

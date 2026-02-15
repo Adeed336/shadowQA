@@ -249,6 +249,7 @@ export async function executeRun(
           type: 'screenshot',
           description: 'Screenshot at failure',
           path: screenshotPath,
+          details: null,
         });
       }
     }
@@ -259,6 +260,7 @@ export async function executeRun(
           type: 'trace',
           description: 'Playwright trace',
           path: tracePath,
+          details: null,
         });
       }
     }
