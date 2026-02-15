@@ -2,6 +2,8 @@
  * Linear integration for automatic issue creation
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { getEnvConfig } from '../config/types.js';
 import { logger } from '../utils/logger.js';
 import { redactText } from '../security/redaction.js';
@@ -77,6 +79,113 @@ const CREATE_ISSUE_MUTATION = `
 `;
 
 /**
+ * File upload mutation
+ */
+const FILE_UPLOAD_MUTATION = `
+  mutation FileUpload($contentType: String!, $filename: String!, $size: Int!) {
+    fileUpload(contentType: $contentType, filename: $filename, size: $size) {
+      uploadFile {
+        uploadUrl
+        assetUrl
+        headers {
+          key
+          value
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * Attachment create mutation
+ */
+const ATTACHMENT_CREATE_MUTATION = `
+  mutation AttachmentCreate($issueId: String!, $title: String!, $url: String!) {
+    attachmentCreate(input: { issueId: $issueId, title: $title, url: $url }) {
+      success
+    }
+  }
+`;
+
+/**
+ * Upload a file to Linear and return the asset URL
+ */
+async function uploadFileToLinear(filePath: string, contentType: string): Promise<string | null> {
+  try {
+    if (!fs.existsSync(filePath)) {
+      logger.debug(`File not found for upload: ${filePath}`);
+      return null;
+    }
+
+    const fileBuffer = fs.readFileSync(filePath);
+    const filename = path.basename(filePath);
+    const size = fileBuffer.byteLength;
+
+    logger.debug(`Uploading ${filename} (${size} bytes) to Linear...`);
+
+    // Step 1: Request upload URL from Linear
+    const uploadResult = await linearGraphQL<{
+      fileUpload: {
+        uploadFile: {
+          uploadUrl: string;
+          assetUrl: string;
+          headers: Array<{ key: string; value: string }>;
+        };
+      };
+    }>(FILE_UPLOAD_MUTATION, { contentType, filename, size });
+
+    if (uploadResult.errors?.length) {
+      logger.debug(`Linear file upload mutation failed: ${uploadResult.errors[0]?.message ?? 'unknown'}`);
+      return null;
+    }
+
+    const uploadFile = uploadResult.data?.fileUpload?.uploadFile;
+    if (!uploadFile) {
+      logger.debug('No upload URL returned from Linear');
+      return null;
+    }
+
+    // Step 2: PUT the file to the upload URL with required headers
+    const uploadHeaders: Record<string, string> = {
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=31536000',
+    };
+    for (const header of uploadFile.headers) {
+      uploadHeaders[header.key] = header.value;
+    }
+
+    const putResponse = await fetch(uploadFile.uploadUrl, {
+      method: 'PUT',
+      headers: uploadHeaders,
+      body: fileBuffer,
+    });
+
+    if (!putResponse.ok) {
+      logger.debug(`File upload PUT failed: ${putResponse.status} ${putResponse.statusText}`);
+      return null;
+    }
+
+    logger.debug(`File uploaded successfully: ${uploadFile.assetUrl}`);
+    return uploadFile.assetUrl;
+  } catch (error) {
+    logger.debug(`File upload error: ${error instanceof Error ? error.message : 'unknown'}`);
+    return null;
+  }
+}
+
+/**
+ * Attach a file link to a Linear issue
+ */
+async function attachToIssue(issueId: string, title: string, url: string): Promise<void> {
+  try {
+    await linearGraphQL(ATTACHMENT_CREATE_MUTATION, { issueId, title, url });
+    logger.debug(`Attachment added to issue: ${title}`);
+  } catch (error) {
+    logger.debug(`Failed to add attachment: ${error instanceof Error ? error.message : 'unknown'}`);
+  }
+}
+
+/**
  * Map severity to Linear priority (1 = urgent, 4 = low, 0 = no priority)
  */
 function mapSeverityToPriority(severity: string): number {
@@ -94,7 +203,9 @@ function mapSeverityToPriority(severity: string): number {
  */
 function buildIssueDescription(
   failureSummary: FailureSummary,
-  runSummary: RunSummary
+  runSummary: RunSummary,
+  screenshotUrl?: string | null,
+  traceUrl?: string | null,
 ): string {
   const sections: string[] = [];
   
@@ -130,9 +241,13 @@ function buildIssueDescription(
   // Evidence
   sections.push(`## Evidence`);
   for (const evidence of failureSummary.evidence) {
-    if (evidence.path) {
-      sections.push(`- **${evidence.type}:** ${evidence.description}`);
-      sections.push(`  - Path: \`${evidence.path}\``);
+    if (evidence.type === 'screenshot' && screenshotUrl) {
+      sections.push(`- **Screenshot:** ${evidence.description}`);
+      sections.push(``);
+      sections.push(`![Failure Screenshot](${screenshotUrl})`);
+      sections.push(``);
+    } else if (evidence.type === 'trace' && traceUrl) {
+      sections.push(`- **Trace:** [Download Playwright Trace](${traceUrl})`);
     } else if (evidence.details) {
       sections.push(`- **${evidence.type}:** ${evidence.description}`);
       sections.push('  ```');
@@ -147,15 +262,15 @@ function buildIssueDescription(
   }
   sections.push('');
   
-  // Artifact paths
-  if (runSummary.artifactPaths) {
-    sections.push(`## Artifact Paths`);
-    sections.push(`- Run directory: \`${runSummary.artifactPaths.runDir}\``);
-    if (runSummary.artifactPaths.tracePath) {
-      sections.push(`- Trace: \`${runSummary.artifactPaths.tracePath}\``);
+  // Uploaded artifacts
+  const hasUploads = screenshotUrl || traceUrl;
+  if (hasUploads) {
+    sections.push(`## Artifacts`);
+    if (screenshotUrl) {
+      sections.push(`- [Failure Screenshot](${screenshotUrl})`);
     }
-    if (runSummary.artifactPaths.screenshotPath) {
-      sections.push(`- Screenshot: \`${runSummary.artifactPaths.screenshotPath}\``);
+    if (traceUrl) {
+      sections.push(`- [Playwright Trace (trace.zip)](${traceUrl})`);
     }
     sections.push('');
   }
@@ -184,11 +299,41 @@ export async function createLinearIssue(
   logger.info('Creating Linear issue...');
   
   try {
-    const description = buildIssueDescription(failureSummary, runSummary);
+    // Upload screenshot and trace to Linear
+    let screenshotUrl: string | null = null;
+    let traceUrl: string | null = null;
+
+    if (runSummary.artifactPaths?.screenshotPath) {
+      logger.info('Uploading screenshot to Linear...');
+      screenshotUrl = await uploadFileToLinear(
+        runSummary.artifactPaths.screenshotPath,
+        'image/png'
+      );
+      if (screenshotUrl) {
+        logger.success('Screenshot uploaded');
+      }
+    }
+
+    if (runSummary.artifactPaths?.tracePath) {
+      logger.info('Uploading trace to Linear...');
+      traceUrl = await uploadFileToLinear(
+        runSummary.artifactPaths.tracePath,
+        'application/zip'
+      );
+      if (traceUrl) {
+        logger.success('Trace uploaded');
+      }
+    }
+
+    const description = buildIssueDescription(failureSummary, runSummary, screenshotUrl, traceUrl);
+    
+    // Sanitize title: strip newlines, limit length for Linear API
+    const rawTitle = failureSummary.title.replace(/[\r\n]+/g, ' ').trim();
+    const safeTitle = `[ShadowQA] ${rawTitle}`.substring(0, 200);
     
     const input: Record<string, unknown> = {
       teamId: envConfig.linearTeamId,
-      title: `[ShadowQA] ${failureSummary.title}`,
+      title: safeTitle,
       description,
       priority: mapSeverityToPriority(failureSummary.severity),
     };
@@ -214,6 +359,11 @@ export async function createLinearIssue(
     if (result.errors && result.errors.length > 0) {
       const errorMsg = result.errors.map(e => e.message).join(', ');
       logger.error(`Failed to create Linear issue: ${redactText(errorMsg)}`);
+      logger.debug(`Linear input title length: ${(input['title'] as string).length}`);
+      logger.debug(`Linear input teamId: ${envConfig.linearTeamId}`);
+      if (envConfig.linearProjectId) {
+        logger.debug(`Linear input projectId: ${envConfig.linearProjectId}`);
+      }
       return { success: false, error: errorMsg };
     }
     
@@ -222,6 +372,14 @@ export async function createLinearIssue(
     if (result.data?.issueCreate?.success && issue) {
       logger.success(`Linear issue created: ${issue.identifier}`);
       logger.info(`Issue URL: ${issue.url}`);
+      
+      // Attach uploaded files to the issue
+      if (screenshotUrl) {
+        await attachToIssue(issue.id, 'Failure Screenshot', screenshotUrl);
+      }
+      if (traceUrl) {
+        await attachToIssue(issue.id, 'Playwright Trace (trace.zip)', traceUrl);
+      }
       
       return {
         success: true,

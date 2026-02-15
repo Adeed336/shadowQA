@@ -18,10 +18,10 @@ export const TestStepSchema = z.object({
     'goto', 'click', 'fill', 'assertVisible', 'assertRoute', 
     'waitForVisible', 'login'
   ]).describe('The action to perform'),
-  targetKey: z.string().optional().describe('The appmap key (route or selector) to use'),
-  resolvedValue: z.string().optional().describe('The resolved selector or route path'),
-  inputValue: z.string().optional().describe('Value to input for fill actions'),
-  timeout: z.number().optional().describe('Timeout in milliseconds for wait actions'),
+  targetKey: z.string().nullable().describe('The appmap key (route or selector) to use'),
+  resolvedValue: z.string().nullable().describe('The resolved selector or route path'),
+  inputValue: z.string().nullable().describe('Value to input for fill actions'),
+  timeout: z.number().nullable().describe('Timeout in milliseconds for wait actions'),
   description: z.string().describe('Human-readable description of what this step does'),
 });
 
@@ -33,7 +33,7 @@ export type TestStep = z.infer<typeof TestStepSchema>;
 export const InvariantCheckSchema = z.object({
   type: z.enum(['no_5xx', 'no_uncaught_exceptions', 'no_spinner_over_ms']),
   enabled: z.boolean(),
-  config: z.record(z.string(), z.unknown()).optional().describe('Additional config like threshold values'),
+  config: z.record(z.string(), z.unknown()).nullable().describe('Additional config like threshold values'),
 });
 
 export type InvariantCheck = z.infer<typeof InvariantCheckSchema>;
@@ -46,8 +46,8 @@ export const TestPlanSchema = z.object({
   startRoute: z.string().describe('The starting route path'),
   steps: z.array(TestStepSchema).describe('Ordered list of test steps'),
   invariants: z.array(InvariantCheckSchema).describe('Invariant checks to enforce during execution'),
-  estimatedDuration: z.number().optional().describe('Estimated duration in seconds'),
-  notes: z.string().optional().describe('Additional notes about the test plan'),
+  estimatedDuration: z.number().nullable().describe('Estimated duration in seconds'),
+  notes: z.string().nullable().describe('Additional notes about the test plan'),
 });
 
 export type TestPlan = z.infer<typeof TestPlanSchema>;
@@ -74,8 +74,8 @@ export type ReproStep = z.infer<typeof ReproStepSchema>;
 export const EvidencePointerSchema = z.object({
   type: z.enum(['console', 'network', 'screenshot', 'trace', 'exception']),
   description: z.string(),
-  path: z.string().optional().describe('Local file path to artifact'),
-  details: z.string().optional().describe('Inline details if no file'),
+  path: z.string().nullable().describe('Local file path to artifact'),
+  details: z.string().nullable().describe('Inline details if no file'),
 });
 
 export type EvidencePointer = z.infer<typeof EvidencePointerSchema>;
@@ -103,12 +103,12 @@ export type FailureCategory = z.infer<typeof FailureCategorySchema>;
 export const FailureSummarySchema = z.object({
   title: z.string().max(100).describe('Short, descriptive title for the issue'),
   category: FailureCategorySchema.describe('Category of the failure'),
-  failedAtStep: z.number().optional().describe('Step number where failure occurred'),
+  failedAtStep: z.number().nullable().describe('Step number where failure occurred'),
   reproSteps: z.array(ReproStepSchema).describe('Minimal steps to reproduce'),
   suspectedCause: z.string().describe('LLM analysis of likely cause'),
   evidence: z.array(EvidencePointerSchema).describe('Pointers to evidence files/data'),
   severity: z.enum(['critical', 'high', 'medium', 'low']).describe('Suggested severity'),
-  suggestedLabels: z.array(z.string()).optional().describe('Suggested labels for the issue'),
+  suggestedLabels: z.array(z.string()).nullable().describe('Suggested labels for the issue'),
 });
 
 export type FailureSummary = z.infer<typeof FailureSummarySchema>;
@@ -129,9 +129,7 @@ function zodToJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> {
     
     for (const [key, value] of Object.entries(shape)) {
       properties[key] = zodToJsonSchema(value);
-      if (!(value instanceof z.ZodOptional)) {
-        required.push(key);
-      }
+      required.push(key);
     }
     
     return {
@@ -144,6 +142,15 @@ function zodToJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> {
   
   if (schema instanceof z.ZodOptional) {
     return zodToJsonSchema(schema.unwrap());
+  }
+
+  if (schema instanceof z.ZodNullable) {
+    const inner = zodToJsonSchema(schema.unwrap());
+    // For OpenAI Structured Outputs, nullable fields use type array
+    if (typeof inner.type === 'string') {
+      return { ...inner, type: [inner.type, 'null'] };
+    }
+    return { ...inner, nullable: true };
   }
   
   if (schema instanceof z.ZodString) {
